@@ -31,6 +31,10 @@ class TestSafetensorTypeCodec(unittest.TestCase):
             encoded = encode_safetensor_type(dtype)
             decoded = decode_safetensor_type(encoded, torch.dtype)
             self.assertIs(decoded, dtype)
+        self.assertIs(
+            decode_safetensor_type(encode_safetensor_type("torch.half"), torch.dtype),
+            torch.float16,
+        )
 
     def test_invalid_torch_dtype_rejected(self):
         invalid_values = [
@@ -41,6 +45,7 @@ class TestSafetensorTypeCodec(unittest.TestCase):
             "torch.Tensor",
             "torch.__class__",
             "torch.load",
+            "torch.distributed",
             "1 + 1",
             "(__import__('os').system('false'), torch.float32)[1]",
         ]
