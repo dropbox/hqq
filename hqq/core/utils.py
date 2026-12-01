@@ -6,6 +6,12 @@ import gc
 import math
 from typing import Union
 
+_TORCH_DTYPES = {
+    f"torch.{name}": val
+    for name, val in torch.__dict__.items()
+    if isinstance(val, torch.dtype)
+}
+
 
 def cleanup() -> None:
     try:
@@ -65,4 +71,7 @@ def decode_safetensor_type(data, data_type):
     if data_type is str:
         return "".join([chr(i) for i in data])
     if data_type is torch.dtype:
-        return eval("".join([chr(i) for i in data]))
+        name = "".join([chr(i) for i in data])
+        if name not in _TORCH_DTYPES:
+            raise ValueError(f"Invalid torch.dtype in checkpoint: {name!r}")
+        return _TORCH_DTYPES[name]
