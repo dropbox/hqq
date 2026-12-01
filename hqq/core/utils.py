@@ -65,4 +65,12 @@ def decode_safetensor_type(data, data_type):
     if data_type is str:
         return "".join([chr(i) for i in data])
     if data_type is torch.dtype:
-        return eval("".join([chr(i) for i in data]))
+        name = "".join([chr(i) for i in data])
+        dtype = (
+            getattr(torch, name.removeprefix("torch."), None)
+            if name.startswith("torch.")
+            else None
+        )
+        if not isinstance(dtype, torch.dtype):
+            raise ValueError(f"Invalid torch.dtype in checkpoint: {name!r}")
+        return dtype
