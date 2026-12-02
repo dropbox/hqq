@@ -481,6 +481,8 @@ class HQQLinear(nn.Module):
         dummy_linear.in_features = weight.shape[1]
         dummy_linear.out_features= weight.shape[0]
         dummy_linear.weight.data = weight
+        # Allow tensor biases without replacing their autograd history.
+        del dummy_linear.bias
         dummy_linear.bias = bias
 
         return cls(
