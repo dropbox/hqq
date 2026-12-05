@@ -14,6 +14,40 @@ from hqq.core.quantize import (
 
 
 class TestHQQAutograd(unittest.TestCase):
+    def test_sparse_bias_backward(self):
+        devices = ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"]
+        for device in devices:
+            for function in (
+                HQQMatmulNoCacheDeq,
+                HQQMatmulNoCacheMul,
+                HQQMatmulCachedDeq,
+            ):
+                for shape in ((16,), (3, 16)):
+                    with self.subTest(
+                        device=device, function=function.__name__, shape=shape
+                    ):
+                        weight = torch.randn(8, 16, device=device)
+                        x = torch.randn(shape, device=device)
+                        bias = torch.randn(8, device=device, requires_grad=True)
+                        if function is HQQMatmulNoCacheDeq:
+                            operation = lambda: weight
+                        elif function is HQQMatmulNoCacheMul:
+                            operation = lambda x, transpose: x @ (
+                                weight.t() if transpose else weight
+                            )
+                        else:
+                            operation = SimpleNamespace(dequantize=lambda: weight)
+                        actual = function.apply(x, operation, bias)
+                        dense_grad = torch.zeros_like(actual)
+                        dense_grad[..., 1] = 2
+                        dense_grad[..., 5] = -3
+                        actual.backward(dense_grad.to_sparse())
+                        self.assertEqual(bias.grad.layout, torch.sparse_coo)
+                        expected = (
+                            dense_grad if dense_grad.ndim == 1 else dense_grad.sum(0)
+                        )
+                        torch.testing.assert_close(bias.grad.to_dense(), expected)
+
     def test_linear_backward_matches_pytorch(self):
         devices = ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"]
         functions = (HQQMatmulNoCacheDeq, HQQMatmulNoCacheMul, HQQMatmulCachedDeq)

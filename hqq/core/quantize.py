@@ -319,7 +319,7 @@ class HQQMatmulNoCacheDeq(torch.autograd.Function):
         #   grad_weight = torch.matmul(grad_output.t(), x)
 
         if bias is not None and ctx.needs_input_grad[2]:
-            grad_bias = grad_output.sum_to_size(bias.shape)
+            grad_bias = grad_output if grad_output.ndim == 1 else grad_output.sum(0)
 
         return grad_input, grad_weight, grad_bias
 
@@ -352,7 +352,7 @@ class HQQMatmulNoCacheMul(torch.autograd.Function):
         #   grad_weight = torch.matmul(grad_output.t(), x)
 
         if bias is not None and ctx.needs_input_grad[2]:
-            grad_bias = grad_output.sum_to_size(bias.shape)
+            grad_bias = grad_output if grad_output.ndim == 1 else grad_output.sum(0)
 
         return grad_input, grad_weight, grad_bias
 
@@ -381,7 +381,7 @@ class HQQMatmulCachedDeq(torch.autograd.Function):
         del weight_tmp
 
         if bias is not None and ctx.needs_input_grad[2]:
-            grad_bias = grad_output.sum_to_size(bias.shape)
+            grad_bias = grad_output if grad_output.ndim == 1 else grad_output.sum(0)
 
         return grad_input, grad_weight, grad_bias
 
