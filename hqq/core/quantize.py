@@ -180,24 +180,29 @@ class Quantizer:
 
         return W_q, meta
 
+    @classmethod
+    def _unpack(cls, W_q: Tensor, meta: dict, dtype: torch.dtype) -> Tensor:
+        if meta["view_as_float"]:
+            W_q = W_q.view(meta["unpack_view_dtype"])
+        W_r = cls.unpack[meta["packing"]](W_q, dtype=dtype)
+        if meta["nbits"] == 3:
+            # Packing adds rows, but preserves the width of the quantized matrix.
+            shape = meta["shape"]
+            if W_r.shape[1] == shape[-1]:
+                rows = prod(shape[:-1])
+            elif meta["axis"] == 0:
+                rows = meta["group_size"]
+            else:
+                rows = prod(shape) // meta["group_size"]
+            W_r = W_r[:rows]
+        return W_r
+
     # Main dequantization: bit_unpacking > (W_q - z)*s > reshape
     @classmethod
     def dequantize(cls, W_q: Tensor, meta: dict) -> Tensor:
         compute_dtype = meta["compute_dtype"] if ("compute_dtype" in meta) else float16
         if meta["packing"]:
-            if meta["view_as_float"]:
-                W_q = W_q.view(meta["unpack_view_dtype"])
-            W_r = Quantizer.unpack[meta["packing"]](W_q, dtype=compute_dtype)
-            if meta["nbits"] == 3:
-                # Packing adds rows, but preserves the width of the quantized matrix.
-                shape = meta["shape"]
-                if W_r.shape[1] == shape[-1]:
-                    rows = prod(shape[:-1])
-                elif meta["axis"] == 0:
-                    rows = meta["group_size"]
-                else:
-                    rows = prod(shape) // meta["group_size"]
-                W_r = W_r[:rows]
+            W_r = cls._unpack(W_q, meta, compute_dtype)
         else:
             W_r = W_q.to(compute_dtype)
         W_r = ((W_r - meta["zero"]) * meta["scale"]).reshape(meta["shape"])
@@ -843,9 +848,7 @@ class HQQLinear(nn.Module):
         if self.ready is False:
             return None
         if self.meta["packing"]:
-            W_r = Quantizer.unpack[self.meta["packing"]](
-                self.W_q, dtype=dtype if (dtype is not None) else self.compute_dtype
-            )
+            W_r = Quantizer._unpack(self.W_q, self.meta, dtype or self.compute_dtype)
             return W_r.view(self.meta["shape"]) if (reshape) else W_r
 
     def dequantize(self):

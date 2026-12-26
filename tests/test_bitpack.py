@@ -1,7 +1,7 @@
 import unittest
 import torch
 from hqq.core.bitpack import BitPack
-from hqq.core.quantize import Quantizer
+from hqq.core.quantize import BaseQuantizeConfig, HQQLinear, Quantizer
 try:
     import hqq_aten
 except:
@@ -21,6 +21,24 @@ class TestBitPack(unittest.TestCase):
     
     def tearDown(self) -> None:
         return super().tearDown()
+
+    def test_linear_unpack(self):
+        weight = torch.randn(32, 64)
+        for bits in (3, 4):
+            for axis in (0, 1):
+                for view_as_float in (False, True):
+                    with self.subTest(bits=bits, axis=axis, view_as_float=view_as_float):
+                        config = BaseQuantizeConfig(
+                            nbits=bits, group_size=16, axis=axis, view_as_float=view_as_float
+                        )
+                        params = config["weight_quant_params"]
+                        params["optimize"] = False
+                        expected, _ = Quantizer.quantize(weight, bitpack=False, **params)
+                        layer = HQQLinear.from_weights(weight, None, config, device="cpu")
+                        codes = layer.unpack(dtype=torch.uint8)
+                        self.assertEqual(codes.dtype, torch.uint8)
+                        self.assertTrue(torch.equal(codes, expected))
+                        self.assertTrue(torch.equal(layer.unpack(reshape=True), expected.view_as(weight)))
 
     def test_nbit_torch(self, nbits=None, pack_fct=None, unpack_fct=None, device='cuda'):
         if(nbits is None): 
