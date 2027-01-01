@@ -1,7 +1,8 @@
 import unittest
+from itertools import product
 import torch
 from hqq.core.bitpack import BitPack
-from hqq.core.quantize import Quantizer
+from hqq.core.quantize import BaseQuantizeConfig, HQQLinear, Quantizer
 try:
     import hqq_aten
 except:
@@ -21,6 +22,36 @@ class TestBitPack(unittest.TestCase):
     
     def tearDown(self) -> None:
         return super().tearDown()
+
+    def test_linear_unpack(self):
+        # Keep the group count divisible by 8 for 1-bit packing at every group size.
+        weights = [
+            torch.randn(32, 64),
+            torch.randn(16, 192),
+            torch.randn(40, 128),
+            torch.randn(96, 96),
+            torch.randn(128, 48),
+            torch.randn(224, 32),
+            torch.randn(13, 1024),
+        ]
+        for weight, bits, group_size, axis, view_as_float in product(
+            weights, (1, 2, 3, 4), (16, 32, 64, 128), (0, 1), (False, True)
+        ):
+            with self.subTest(
+                shape=tuple(weight.shape), bits=bits, group_size=group_size,
+                axis=axis, view_as_float=view_as_float,
+            ):
+                config = BaseQuantizeConfig(
+                    nbits=bits, group_size=group_size, axis=axis, view_as_float=view_as_float
+                )
+                params = config["weight_quant_params"]
+                params["optimize"] = False
+                expected, _ = Quantizer.quantize(weight, bitpack=False, **params)
+                layer = HQQLinear.from_weights(weight, None, config, device="cpu")
+                codes = layer.unpack(dtype=torch.uint8)
+                self.assertEqual(codes.dtype, torch.uint8)
+                self.assertTrue(torch.equal(codes, expected))
+                self.assertTrue(torch.equal(layer.unpack(reshape=True), expected.view_as(weight)))
 
     def test_nbit_torch(self, nbits=None, pack_fct=None, unpack_fct=None, device='cuda'):
         if(nbits is None): 
